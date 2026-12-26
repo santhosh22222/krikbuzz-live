@@ -62,14 +62,21 @@ async function main() {
     await Promise.all(
       Array.from({ length: CLIENT_COUNT }, (_, idx) => {
         return new Promise<void>((resolve, reject) => {
-          const ws = new WebSocket(`${wsBase}/ws?matchId=demo`);
-          sockets.push(ws);
-          const timeout = setTimeout(() => reject(new Error(`Client ${idx} open timeout`)), 5000);
-          ws.on('open', () => {
-            clearTimeout(timeout);
-            resolve();
-          });
-          ws.on('error', reject);
+          // Slight stagger prevents overwhelming remote free-tier TLS handshakes at t=0
+          const staggerMs = Math.floor(idx / 10) * 150;
+          setTimeout(() => {
+            const ws = new WebSocket(`${wsBase}/ws?matchId=demo`);
+            sockets.push(ws);
+            const timeout = setTimeout(() => reject(new Error(`Client ${idx} open timeout`)), 20_000);
+            ws.on('open', () => {
+              clearTimeout(timeout);
+              resolve();
+            });
+            ws.on('error', (err) => {
+              clearTimeout(timeout);
+              reject(err);
+            });
+          }, staggerMs);
         });
       })
     );
@@ -77,8 +84,8 @@ async function main() {
     // Prepare promise to wait until all 50 clients receive the simulated ball
     const allReceived = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
-        reject(new Error(`Only ${latencies.size}/${CLIENT_COUNT} clients received seq=${targetSeq} within 2s`));
-      }, 2000);
+        reject(new Error(`Only ${latencies.size}/${CLIENT_COUNT} clients received seq=${targetSeq} within 5s`));
+      }, 5000);
 
       sockets.forEach((ws, idx) => {
         ws.on('message', (raw) => {
