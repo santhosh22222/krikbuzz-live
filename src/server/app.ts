@@ -68,7 +68,7 @@ export async function createKrikbuzzServer(
     });
   });
 
-  app.use('/api/auth', createAuthRouter(repo, config.jwtSecret, requireAuth));
+  app.use('/api/auth', createAuthRouter(repo, config.jwtSecret, requireAuth, config.googleClientId));
   app.use('/api/matches', createMatchesRouter(repo, engine, requireAuth, requireRole));
   app.use('/api/matches', createPredictionsRouter(repo, optionalAuth, requireAuth));
   app.use('/api/matches', createChatRouter(repo, pubsub, ai, requireAuth));

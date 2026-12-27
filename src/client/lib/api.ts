@@ -130,6 +130,14 @@ export const api = {
 
   me: () => request<{ user: UserPublic }>('/api/auth/me'),
 
+  authConfig: () => request<{ googleClientId: string | null }>('/api/auth/config'),
+
+  googleLogin: (credential: string) =>
+    request<{ token: string; user: UserPublic }>('/api/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+    }),
+
   listMatches: () => request<{ matches: MatchListItem[] }>('/api/matches'),
 
   getMatch: (matchId: string) =>

@@ -20,6 +20,7 @@ export interface AppConfig {
   groqModel: string;
   openRouterApiKey: string;
   openRouterModel: string;
+  googleClientId: string;
   vapidPublicKey: string;
   vapidPrivateKey: string;
   vapidSubject: string;
@@ -46,6 +47,7 @@ export function loadConfig(): AppConfig {
     groqModel: (process.env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
     openRouterApiKey: (process.env.OPENROUTER_API_KEY || '').trim(),
     openRouterModel: (process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.1-8b-instruct:free').trim(),
+    googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
     vapidPublicKey: (process.env.VAPID_PUBLIC_KEY || '').trim(),
     vapidPrivateKey: (process.env.VAPID_PRIVATE_KEY || '').trim(),
     vapidSubject: (process.env.VAPID_SUBJECT || 'mailto:ops@krikbuzz.live').trim(),

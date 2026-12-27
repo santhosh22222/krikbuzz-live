@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { UserPublic } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
@@ -9,6 +9,31 @@ interface AuthModalProps {
   onAuthenticated: (token: string, user: UserPublic) => void;
 }
 
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize(opts: {
+            client_id: string;
+            callback: (res: { credential?: string }) => void;
+          }): void;
+          renderButton(
+            parent: HTMLElement,
+            options: {
+              theme?: string;
+              size?: string;
+              width?: number;
+              text?: string;
+              shape?: string;
+            }
+          ): void;
+        };
+      };
+    };
+  }
+}
+
 export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
@@ -16,6 +41,79 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const googleBtnRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    api
+      .authConfig()
+      .then((cfg) => {
+        if (active) setGoogleClientId(cfg.googleClientId);
+      })
+      .catch(() => {
+        if (active) setGoogleClientId(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !googleClientId || !googleBtnRef.current) return;
+
+    const initButton = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response.credential) {
+            setError('Google sign-in did not return a credential.');
+            return;
+          }
+          setError(null);
+          setLoading(true);
+          try {
+            const res = await api.googleLogin(response.credential);
+            onAuthenticated(res.token, res.user);
+            onClose();
+          } catch (err) {
+            setError(err instanceof ApiError ? err.message : 'Google sign-in failed.');
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'filled_black',
+        size: 'large',
+        width: 320,
+        text: 'continue_with',
+        shape: 'pill',
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initButton();
+      return;
+    }
+
+    const existing = document.getElementById('google-gsi-script');
+    if (existing) {
+      existing.addEventListener('load', initButton);
+      return () => existing.removeEventListener('load', initButton);
+    }
+
+    const script = document.createElement('script');
+    script.id = 'google-gsi-script';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initButton;
+    document.head.appendChild(script);
+  }, [open, googleClientId, onAuthenticated, onClose]);
 
   if (!open) return null;
 
@@ -47,7 +145,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-[#0b1c27] p-5 shadow-2xl">
+      <div className="w-full max-w-sm rounded-2xl border border-[#232f42] bg-[#141b26] p-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 id="auth-modal-title" className="text-base font-bold text-white">
             {mode === 'login' ? 'Sign in to Krikbuzz Live' : 'Create a fan account'}
@@ -62,7 +160,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-2 rounded-xl border border-white/10 bg-slate-950/60 p-1 text-xs font-semibold">
+        <div className="mt-3 grid grid-cols-2 rounded-xl border border-[#232f42] bg-[#101622] p-1 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
@@ -70,7 +168,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               setError(null);
             }}
             className={`rounded-lg py-1.5 transition cursor-pointer ${
-              mode === 'login' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              mode === 'login' ? 'bg-[#2f80ed] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
             Log in
@@ -82,12 +180,24 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               setError(null);
             }}
             className={`rounded-lg py-1.5 transition cursor-pointer ${
-              mode === 'signup' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+              mode === 'signup' ? 'bg-[#2f80ed] text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
             Sign up
           </button>
         </div>
+
+        {/* Official Google Sign-In Button (auto-shown when GOOGLE_CLIENT_ID is set) */}
+        {googleClientId && (
+          <div className="mt-4 space-y-3">
+            <div ref={googleBtnRef} className="flex justify-center min-h-[40px]" />
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-slate-500">
+              <span className="h-px flex-1 bg-[#232f42]" />
+              <span>or with email</span>
+              <span className="h-px flex-1 bg-[#232f42]" />
+            </div>
+          </div>
+        )}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
           {mode === 'signup' && (
@@ -102,7 +212,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Aarav"
-                className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                className="w-full rounded-xl border border-[#2a384e] bg-[#101622] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </div>
           )}
@@ -118,7 +228,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="fan@example.com"
-              className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+              className="w-full rounded-xl border border-[#2a384e] bg-[#101622] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
 
@@ -134,7 +244,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 6 characters"
-              className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+              className="w-full rounded-xl border border-[#2a384e] bg-[#101622] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
 
@@ -147,7 +257,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-emerald-500 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+            className="w-full rounded-xl bg-[#2f80ed] py-2.5 text-sm font-bold text-white transition hover:bg-sky-500 disabled:opacity-60 cursor-pointer"
           >
             {loading ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Create account'}
           </button>
