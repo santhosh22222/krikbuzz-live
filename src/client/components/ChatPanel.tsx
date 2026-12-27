@@ -48,7 +48,7 @@ export function ChatPanel({ matchId, messages, user, onRequireAuth }: ChatPanelP
   };
 
   return (
-    <div className="flex flex-col rounded-xl border border-white/10 bg-[#0a1823]/90 overflow-hidden h-[460px]">
+    <div className="flex flex-col rounded-2xl border border-[#232f42] bg-[#141b26] overflow-hidden h-[500px]">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
         <h2 className="flex items-center gap-2 text-sm font-bold text-white">
           <MessageSquare className="h-4 w-4 text-emerald-400" />

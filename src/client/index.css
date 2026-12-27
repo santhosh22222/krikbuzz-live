@@ -3,13 +3,23 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --crex-bg: #0b0f14;
+    --crex-header: #101622;
+    --crex-card: #141b26;
+    --crex-card-alt: #192231;
+    --crex-border: #232f42;
+    --crex-blue: #2f80ed;
+    --crex-cyan: #38bdf8;
+    --crex-green: #22c55e;
+    --crex-amber: #f59e0b;
+    --crex-red: #ef4444;
   }
 
   html,
   body {
-    background-color: #060f16;
+    background-color: var(--crex-bg);
     color: #f1f5f9;
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     overflow-x: hidden;
   }
 
@@ -24,15 +34,29 @@
     transform: scale(1);
   }
   50% {
-    opacity: 0.45;
-    transform: scale(1.2);
+    opacity: 0.4;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes pop-badge {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.6;
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
   }
 }
 
 @keyframes slide-in-top {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
@@ -40,28 +64,52 @@
   }
 }
 
-@keyframes flash-event {
+@keyframes crex-flash-wicket {
   0% {
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65);
   }
   100% {
-    box-shadow: 0 0 0 18px rgba(16, 185, 129, 0);
+    box-shadow: 0 0 0 22px rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes crex-flash-boundary {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 22px rgba(34, 197, 94, 0);
   }
 }
 
 .animate-live-dot {
-  animation: pulse-live 1.5s ease-in-out infinite;
+  animation: pulse-live 1.4s ease-in-out infinite;
+}
+
+.animate-pop-badge {
+  animation: pop-badge 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-ball-in {
-  animation: slide-in-top 0.28s ease-out;
+  animation: slide-in-top 0.25s ease-out;
 }
 
-.animate-event-flash {
-  animation: flash-event 0.9s ease-out;
+.animate-flash-wicket {
+  animation: crex-flash-wicket 0.9s ease-out;
 }
 
-/* Clean custom scrollbars */
+.animate-flash-boundary {
+  animation: crex-flash-boundary 0.9s ease-out;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -74,7 +122,7 @@
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(148, 163, 184, 0.4);
 }
 
 .pb-safe {

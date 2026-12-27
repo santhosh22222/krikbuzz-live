@@ -8,7 +8,7 @@ interface LeaderboardPanelProps {
 
 export function LeaderboardPanel({ leaderboard, currentUser }: LeaderboardPanelProps) {
   return (
-    <div className="rounded-xl border border-white/10 bg-[#0a1823]/90 p-4">
+    <div className="rounded-2xl border border-[#232f42] bg-[#141b26] p-4">
       <div className="flex items-center justify-between gap-2 mb-3">
         <h2 className="flex items-center gap-2 text-sm font-bold text-white">
           <Trophy className="h-4 w-4 text-amber-400" />

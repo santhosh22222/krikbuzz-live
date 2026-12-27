@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
+  BarChart3,
+  ClipboardList,
   LogOut,
   MessageSquare,
   Sparkles,
   Target,
-  Trophy,
   User,
   WifiOff,
 } from 'lucide-react';
@@ -36,12 +37,16 @@ import { AskMatchPanel } from './components/AskMatchPanel';
 import { AuthModal } from './components/AuthModal';
 import { BallFeed } from './components/BallFeed';
 import { ChatPanel } from './components/ChatPanel';
+import { CreaseStrip } from './components/CreaseStrip';
 import { InningsSummaryBanner } from './components/InningsSummaryBanner';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
+import { MatchTicker } from './components/MatchTicker';
+import { OverStatsTab } from './components/OverStatsTab';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { Scoreboard } from './components/Scoreboard';
+import { ScorecardTab } from './components/ScorecardTab';
 
-type MobileTab = 'feed' | 'predict' | 'chat' | 'ask';
+type CrexTab = 'live' | 'scorecard' | 'stats' | 'predict' | 'chat' | 'ask';
 
 export function App() {
   const [matches, setMatches] = useState<MatchListItem[]>([]);
@@ -59,7 +64,7 @@ export function App() {
 
   const [user, setUser] = useState<UserPublic | null>(() => getStoredUser());
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<MobileTab>('feed');
+  const [activeTab, setActiveTab] = useState<CrexTab>('live');
   const [flashEvent, setFlashEvent] = useState<'wicket' | 'six' | 'four' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(
@@ -90,7 +95,6 @@ export function App() {
       });
   }, []);
 
-  // Load match list & hydrate active match state
   const loadMatchData = useCallback(async (targetId: string) => {
     setLoading(true);
     setError(null);
@@ -139,7 +143,6 @@ export function App() {
     void loadMatchData(matchId);
   }, [matchId, loadMatchData]);
 
-  // Refresh user predictions when auth state changes
   useEffect(() => {
     if (!user) {
       setPredictions([]);
@@ -151,7 +154,6 @@ export function App() {
       .catch(() => {});
   }, [user, matchId]);
 
-  // Handle real-time WebSocket messages
   const handleWsEvent = useCallback(
     (evt: ServerWsMessage) => {
       if (evt.type === 'ball') {
@@ -160,9 +162,12 @@ export function App() {
           return [...prev, evt.ball].sort((a, b) => a.seq - b.seq);
         });
         setScorecard(evt.scorecard);
+        // Keep ticker card live in sync
+        setMatches((prev) =>
+          prev.map((m) => (m.id === evt.matchId ? { ...m, scorecard: evt.scorecard, lastSeq: evt.seq } : m))
+        );
         saveOfflineScorecard(evt.matchId, evt.scorecard);
 
-        // Only flash/notify for live deliveries (skip bulk replay burst)
         if (!evt.replayed) {
           if (evt.ball.isWicket) {
             triggerFlash('wicket');
@@ -211,6 +216,9 @@ export function App() {
         setPredictions([]);
         setLeaderboard([]);
         setScorecard(evt.scorecard);
+        setMatches((prev) =>
+          prev.map((m) => (m.id === evt.matchId ? { ...m, scorecard: evt.scorecard, lastSeq: 0 } : m))
+        );
         saveOfflineScorecard(evt.matchId, evt.scorecard);
         showToast('New match loop started!');
       }
@@ -249,57 +257,46 @@ export function App() {
     showToast('Signed out.');
   };
 
-  const navTabs: Array<{ id: MobileTab; label: string; icon: typeof Activity }> = [
-    { id: 'feed', label: 'Ball Feed', icon: Activity },
+  const lastBall = balls.length > 0 ? balls[balls.length - 1] : null;
+  const scorecardWithSummaries: MatchScorecard | null = scorecard
+    ? { ...scorecard, summaries }
+    : null;
+
+  const crexTabs: Array<{ id: CrexTab; label: string; icon: typeof Activity }> = [
+    { id: 'live', label: 'Live', icon: Activity },
+    { id: 'scorecard', label: 'Scorecard', icon: ClipboardList },
+    { id: 'stats', label: 'Over Stats', icon: BarChart3 },
     { id: 'predict', label: 'Predict', icon: Target },
     { id: 'chat', label: 'Chat', icon: MessageSquare },
     { id: 'ask', label: 'Ask AI', icon: Sparkles },
   ];
 
   return (
-    <div className="min-h-screen bg-[#060f16] text-slate-100 pb-20 lg:pb-8">
-      {/* Sticky header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060f16]/90 backdrop-blur-md">
+    <div className="min-h-screen bg-[#0b0f14] text-slate-100 pb-20 lg:pb-10">
+      {/* CREX-style Navy Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#232f42] bg-[#101622]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
           <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="" className="h-8 w-8 rounded-lg" />
-            <div>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#2f80ed] to-[#0ea5e9] shadow-lg shadow-sky-900/40">
+              <img src="/icon.svg" alt="" className="h-6 w-6 rounded" />
+            </div>
+            <div className="flex items-center gap-2">
               <span className="text-base font-black tracking-tight text-white">
-                Krikbuzz <span className="text-emerald-400">Live</span>
+                KRIKBUZZ<span className="text-sky-400">LIVE</span>
               </span>
-              <span className="hidden sm:inline-block ml-2 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-400">
-                Real-Time Match Centre
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-live-dot" />
+                Live Exchange
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Match selector */}
-            {matches.length > 1 && (
-              <label className="sr-only" htmlFor="match-select">
-                Select match
-              </label>
-            )}
-            {matches.length > 1 && (
-              <select
-                id="match-select"
-                value={matchId}
-                onChange={(e) => setMatchId(e.target.value)}
-                className="hidden sm:block rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-400 focus:outline-none cursor-pointer"
-              >
-                {matches.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.teamA.code} vs {m.teamB.code} {m.id === 'demo' ? '(LIVE)' : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-
             {user ? (
               <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs">
-                  <User className="h-3.5 w-3.5 text-emerald-400" />
-                  <span className="max-w-[100px] truncate font-medium">{user.name}</span>
+                <div className="flex items-center gap-1.5 rounded-full border border-[#2a384e] bg-[#182130] px-2.5 py-1 text-xs">
+                  <User className="h-3.5 w-3.5 text-sky-400" />
+                  <span className="max-w-[100px] truncate font-semibold text-white">{user.name}</span>
                   {user.role === 'admin' && (
                     <span className="rounded bg-amber-400/20 px-1 text-[9px] font-bold uppercase text-amber-300">
                       Admin
@@ -311,7 +308,7 @@ export function App() {
                   onClick={handleLogout}
                   aria-label="Log out"
                   title="Log out"
-                  className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                  className="rounded-lg border border-[#2a384e] bg-[#182130] p-1.5 text-slate-300 hover:text-white cursor-pointer"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
@@ -320,7 +317,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(true)}
-                className="rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+                className="rounded-xl bg-[#2f80ed] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-sky-500 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
               >
                 Sign in
               </button>
@@ -329,13 +326,21 @@ export function App() {
         </div>
       </header>
 
-      {/* Main container */}
-      <main className="mx-auto max-w-6xl px-3 sm:px-4 pt-4 space-y-4">
+      <main className="mx-auto max-w-6xl px-3 sm:px-4 pt-3.5 space-y-3.5">
+        {/* Top CREX Horizontal Match Ticker */}
+        {matches.length > 0 && (
+          <MatchTicker
+            matches={matches}
+            activeMatchId={matchId}
+            onSelect={(id) => setMatchId(id)}
+          />
+        )}
+
         {/* Offline cached banner */}
         {(offlineBanner || wsStatus === 'offline') && (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200"
+            className="flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-200"
           >
             <WifiOff className="h-4 w-4 shrink-0" />
             <span>
@@ -344,40 +349,42 @@ export function App() {
           </div>
         )}
 
-        {/* Toast notification */}
+        {/* Toast */}
         {toast && (
           <div
             role="status"
             aria-live="polite"
-            className="fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full border border-emerald-400/40 bg-[#0b232e] px-4 py-2 text-xs font-semibold text-emerald-200 shadow-2xl"
+            className="fixed top-16 left-1/2 z-40 -translate-x-1/2 rounded-full border border-sky-400/40 bg-[#12263d] px-4 py-2 text-xs font-semibold text-sky-200 shadow-2xl"
           >
             {toast}
           </div>
         )}
 
-        {error && !scorecard ? (
-          <div className="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-8 text-center">
+        {error && !scorecardWithSummaries ? (
+          <div className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-8 text-center">
             <p className="text-sm font-semibold text-rose-200">{error}</p>
             <button
               type="button"
               onClick={() => void loadMatchData(matchId)}
-              className="mt-4 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+              className="mt-4 rounded-xl bg-[#2f80ed] px-4 py-2 text-xs font-bold text-white hover:bg-sky-500 cursor-pointer"
             >
               Retry Connection
             </button>
           </div>
-        ) : loading && !scorecard ? (
+        ) : loading && !scorecardWithSummaries ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading match centre">
-            <div className="h-52 rounded-2xl border border-white/10 bg-white/[0.03] animate-pulse" />
-            <div className="h-64 rounded-2xl border border-white/10 bg-white/[0.03] animate-pulse" />
+            <div className="h-56 rounded-2xl border border-[#232f42] bg-[#141b26] animate-pulse" />
+            <div className="h-64 rounded-2xl border border-[#232f42] bg-[#141b26] animate-pulse" />
           </div>
         ) : (
           match &&
-          scorecard && (
+          scorecardWithSummaries && (
             <>
+              {/* CREX Hero Broadcast Scoreboard */}
               <Scoreboard
                 match={match}
-                scorecard={scorecard}
+                scorecard={scorecardWithSummaries}
+                lastBall={lastBall}
                 connectionStatus={wsStatus}
                 replayedCount={replayedCount}
                 flashEvent={flashEvent}
@@ -388,88 +395,140 @@ export function App() {
               {/* Admin simulator bar (visible only to admin role) */}
               {user?.role === 'admin' && <AdminDrawer matchId={match.id} />}
 
-              {/* G2: Innings summary banner */}
-              <InningsSummaryBanner summaries={summaries} />
+              {/* CREX Horizontal Tab Bar */}
+              <nav
+                aria-label="Match centre tabs"
+                className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-xl border border-[#232f42] bg-[#101622] p-1"
+              >
+                {crexTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                        active
+                          ? 'bg-[#2f80ed] text-white shadow-md shadow-sky-900/40'
+                          : 'text-slate-400 hover:bg-[#1a2433] hover:text-slate-100'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
 
-              {/* Desktop 2-column grid / Mobile tabbed layout */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                {/* Left column: Ball feed (desktop always visible, mobile tab) */}
-                <div className={`lg:col-span-7 space-y-3 ${activeTab === 'feed' ? 'block' : 'hidden lg:block'}`}>
-                  <div className="flex items-center justify-between px-0.5">
-                    <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-                      <Activity className="h-4 w-4 text-emerald-400" />
-                      Ball-by-Ball Commentary
-                    </h2>
-                    <span className="text-[11px] text-slate-500 tabular-nums">
-                      {balls.length} balls {instanceId ? `· node ${instanceId}` : ''}
-                    </span>
+              {/* Tab Content */}
+              {activeTab === 'live' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  {/* Left: Crease Strip + Innings Summary + Grouped Ball-by-Ball */}
+                  <div className="lg:col-span-8 space-y-3.5">
+                    <CreaseStrip scorecard={scorecardWithSummaries} />
+                    <InningsSummaryBanner summaries={summaries} />
+                    <div className="flex items-center justify-between px-0.5">
+                      <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+                        <Activity className="h-4 w-4 text-sky-400" />
+                        Ball-by-Ball Commentary
+                      </h2>
+                      <span className="text-[11px] text-slate-500 tabular-nums">
+                        {balls.length} deliveries {instanceId ? `· ${instanceId}` : ''}
+                      </span>
+                    </div>
+                    <BallFeed balls={balls} scorecard={scorecardWithSummaries} loading={loading} />
                   </div>
-                  <BallFeed balls={balls} loading={loading} />
-                </div>
 
-                {/* Right column: Predict, Leaderboard, Chat, Ask AI */}
-                <div className="lg:col-span-5 space-y-4">
-                  <div className={`space-y-4 ${activeTab === 'predict' ? 'block' : 'hidden lg:block'}`}>
+                  {/* Right rail: Quick Predict + Leaderboard + Ask AI (always live beside feed on desktop) */}
+                  <div className="lg:col-span-4 space-y-4">
                     <PredictionsPanel
                       match={match}
-                      scorecard={scorecard}
+                      scorecard={scorecardWithSummaries}
                       user={user}
                       predictions={predictions}
                       onRequireAuth={() => setAuthModalOpen(true)}
                       onPredictionCreated={(p) => setPredictions((prev) => [p, ...prev])}
                     />
                     <LeaderboardPanel leaderboard={leaderboard} currentUser={user} />
-                  </div>
-
-                  <div className={activeTab === 'ask' ? 'block' : 'hidden lg:block'}>
                     <AskMatchPanel matchId={match.id} />
                   </div>
+                </div>
+              )}
 
-                  <div className={activeTab === 'chat' ? 'block' : 'hidden lg:block'}>
-                    <ChatPanel
-                      matchId={match.id}
-                      messages={chatMessages}
+              {activeTab === 'scorecard' && <ScorecardTab scorecard={scorecardWithSummaries} />}
+
+              {activeTab === 'stats' && <OverStatsTab scorecard={scorecardWithSummaries} />}
+
+              {activeTab === 'predict' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                  <div className="lg:col-span-7">
+                    <PredictionsPanel
+                      match={match}
+                      scorecard={scorecardWithSummaries}
                       user={user}
+                      predictions={predictions}
                       onRequireAuth={() => setAuthModalOpen(true)}
+                      onPredictionCreated={(p) => setPredictions((prev) => [p, ...prev])}
                     />
                   </div>
+                  <div className="lg:col-span-5">
+                    <LeaderboardPanel leaderboard={leaderboard} currentUser={user} />
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {activeTab === 'chat' && (
+                <div className="max-w-3xl mx-auto">
+                  <ChatPanel
+                    matchId={match.id}
+                    messages={chatMessages}
+                    user={user}
+                    onRequireAuth={() => setAuthModalOpen(true)}
+                  />
+                </div>
+              )}
+
+              {activeTab === 'ask' && (
+                <div className="max-w-3xl mx-auto">
+                  <AskMatchPanel matchId={match.id} />
+                </div>
+              )}
             </>
           )
         )}
       </main>
 
-      {/* Mobile bottom tab bar */}
+      {/* Mobile Bottom Navigation */}
       <nav
-        aria-label="Match centre sections"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#07131a]/95 backdrop-blur-lg lg:hidden pb-safe"
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#232f42] bg-[#101622]/95 backdrop-blur-lg lg:hidden pb-safe"
       >
-        <div className="grid grid-cols-4">
-          {navTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition cursor-pointer ${
-                  active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {active && <span className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-emerald-400" />}
-                <Icon className="h-4 w-4" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+        <div className="grid grid-cols-5">
+          {crexTabs
+            .filter((t) => t.id !== 'stats')
+            .map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold transition cursor-pointer ${
+                    active ? 'text-sky-400' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {active && <span className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-sky-400" />}
+                  <Icon className="h-4 w-4" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
         </div>
       </nav>
-
-      {/* Hidden quick icon preload */}
-      <Trophy className="hidden" aria-hidden="true" />
 
       <AuthModal
         open={authModalOpen}
