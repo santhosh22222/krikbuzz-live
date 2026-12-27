@@ -64,6 +64,7 @@ export function App() {
 
   const [user, setUser] = useState<UserPublic | null>(() => getStoredUser());
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<CrexTab>('live');
   const [flashEvent, setFlashEvent] = useState<'wicket' | 'six' | 'four' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -254,6 +255,7 @@ export function App() {
   const handleLogout = () => {
     clearAuth();
     setUser(null);
+    setLogoutConfirmOpen(false);
     showToast('Signed out.');
   };
 
@@ -305,10 +307,10 @@ export function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleLogout}
-                  aria-label="Log out"
-                  title="Log out"
-                  className="rounded-lg border border-[#2a384e] bg-[#182130] p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                  onClick={() => setLogoutConfirmOpen(true)}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="rounded-lg border border-[#2a384e] bg-[#182130] p-1.5 text-slate-300 hover:text-rose-300 hover:border-rose-500/40 cursor-pointer transition"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                 </button>
@@ -535,6 +537,44 @@ export function App() {
         onClose={() => setAuthModalOpen(false)}
         onAuthenticated={handleAuthenticated}
       />
+
+      {/* Sign out confirmation dialog */}
+      {logoutConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-confirm-title"
+        >
+          <div className="w-full max-w-xs rounded-2xl border border-[#232f42] bg-[#141b26] p-5 shadow-2xl text-center">
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/15 text-rose-400">
+              <LogOut className="h-5 w-5" />
+            </div>
+            <h2 id="logout-confirm-title" className="text-base font-bold text-white">
+              Sign out?
+            </h2>
+            <p className="mt-1.5 text-xs text-slate-400">
+              Are you sure you want to sign out{user ? ` of ${user.name}` : ''}?
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="rounded-xl border border-[#2a384e] bg-[#182130] py-2 text-xs font-bold text-slate-200 hover:bg-[#1f2b3e] transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-xl bg-rose-600 py-2 text-xs font-bold text-white hover:bg-rose-500 transition cursor-pointer"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

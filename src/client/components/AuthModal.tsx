@@ -26,6 +26,7 @@ declare global {
               width?: number;
               text?: string;
               shape?: string;
+              logo_alignment?: string;
             }
           ): void;
         };
@@ -42,10 +43,20 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+
   const googleBtnRef = useRef<HTMLDivElement>(null);
+  const renderedForRef = useRef<string | null>(null);
+  // Keep latest callbacks in refs so live WebSocket score ticks NEVER re-render the Google iframe
+  const onAuthenticatedRef = useRef(onAuthenticated);
+  const onCloseRef = useRef(onClose);
+  onAuthenticatedRef.current = onAuthenticated;
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      renderedForRef.current = null;
+      return;
+    }
     let active = true;
     api
       .authConfig()
@@ -62,9 +73,13 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
   useEffect(() => {
     if (!open || !googleClientId || !googleBtnRef.current) return;
+    if (renderedForRef.current === googleClientId) return;
 
     const initButton = () => {
       if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      if (renderedForRef.current === googleClientId) return;
+      renderedForRef.current = googleClientId;
+
       googleBtnRef.current.innerHTML = '';
       window.google.accounts.id.initialize({
         client_id: googleClientId,
@@ -77,8 +92,8 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           setLoading(true);
           try {
             const res = await api.googleLogin(response.credential);
-            onAuthenticated(res.token, res.user);
-            onClose();
+            onAuthenticatedRef.current(res.token, res.user);
+            onCloseRef.current();
           } catch (err) {
             setError(err instanceof ApiError ? err.message : 'Google sign-in failed.');
           } finally {
@@ -86,12 +101,14 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           }
         },
       });
+
       window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: 'filled_black',
+        theme: 'filled_blue',
         size: 'large',
         width: 320,
         text: 'continue_with',
-        shape: 'pill',
+        shape: 'rectangular',
+        logo_alignment: 'left',
       });
     };
 
@@ -113,7 +130,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
     script.defer = true;
     script.onload = initButton;
     document.head.appendChild(script);
-  }, [open, googleClientId, onAuthenticated, onClose]);
+  }, [open, googleClientId]);
 
   if (!open) return null;
 
@@ -126,11 +143,11 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
         mode === 'signup'
           ? await api.signup({ name, email, password })
           : await api.login({ email, password });
-      onAuthenticated(res.token, res.user);
+      onAuthenticatedRef.current(res.token, res.user);
       setName('');
       setEmail('');
       setPassword('');
-      onClose();
+      onCloseRef.current();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Authentication failed. Please try again.');
     } finally {
@@ -187,10 +204,16 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           </button>
         </div>
 
-        {/* Official Google Sign-In Button (auto-shown when GOOGLE_CLIENT_ID is set) */}
+        {/* Official Google Sign-In Button (rendered once, zero flicker, clean rounded corners) */}
         {googleClientId && (
           <div className="mt-4 space-y-3">
-            <div ref={googleBtnRef} className="flex justify-center min-h-[40px]" />
+            <div className="flex justify-center">
+              <div
+                ref={googleBtnRef}
+                style={{ colorScheme: 'light' }}
+                className="overflow-hidden rounded-lg min-h-[40px] w-[320px] max-w-full flex items-center justify-center bg-[#1a73e8]"
+              />
+            </div>
             <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-slate-500">
               <span className="h-px flex-1 bg-[#232f42]" />
               <span>or with email</span>
