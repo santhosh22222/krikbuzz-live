@@ -1,6 +1,6 @@
 /* Krikbuzz Live Service Worker: offline scorecard caching + push notifications */
-const CACHE_NAME = 'krikbuzz-live-v3';
-const SCORECARD_CACHE = 'krikbuzz-scorecard-v3';
+const CACHE_NAME = 'krikbuzz-live-v4';
+const SCORECARD_CACHE = 'krikbuzz-scorecard-v4';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
