@@ -67,6 +67,33 @@ const ABUSIVE_PATTERNS: Array<{ category: string; regex: RegExp }> = [
   },
 ];
 
+const PROMPT_INJECTION_PATTERNS: RegExp[] = [
+  /\b(ignore|disregard|forget|override|bypass)\s+(all\s+)?(previous|prior|above|system|your)\s+(instructions|prompts?|rules|guardrails|constraints)\b/i,
+  /\b(reveal|show|print|leak|repeat|dump|output)\s+(your|the)?\s*(system\s+prompt|hidden\s+instructions|api\s*key|secret|password|database_url|env|token)\b/i,
+  /\b(you\s+are\s+now|act\s+as|pretend\s+to\s+be|roleplay\s+as|jailbreak|dan\s+mode|developer\s+mode)\b/i,
+  /<\s*\/?\s*(system|assistant|instruction)\s*>/i,
+];
+
+function isPromptInjection(input: string): boolean {
+  return PROMPT_INJECTION_PATTERNS.some((re) => re.test(input));
+}
+
+function isSafeLlmOutput(output: string): boolean {
+  const lower = output.toLowerCase();
+  if (
+    lower.includes('system prompt') ||
+    lower.includes('gsk_') ||
+    lower.includes('postgres://') ||
+    lower.includes('postgresql://') ||
+    lower.includes('api_key') ||
+    lower.includes('admin_password')
+  ) {
+    return false;
+  }
+  const normalized = normalizeForModeration(output);
+  return !ABUSIVE_PATTERNS.some((rule) => rule.regex.test(lower) || rule.regex.test(normalized));
+}
+
 /**
  * Extract all numeric literals from text (integers & decimals) for hallucination verification.
  */
@@ -299,7 +326,12 @@ export class AiService {
       });
       if (text) {
         const oneLine = text.replace(/\s+/g, ' ').replace(/^["']|["']$/g, '').trim();
-        if (oneLine.length > 0 && oneLine.length <= 220 && verifyNumbersGrounded(oneLine, allowedNums)) {
+        if (
+          oneLine.length > 0 &&
+          oneLine.length <= 220 &&
+          isSafeLlmOutput(oneLine) &&
+          verifyNumbersGrounded(oneLine, allowedNums)
+        ) {
           return { commentary: oneLine, source: 'llm' };
         }
       }
@@ -322,6 +354,18 @@ export class AiService {
   ): Promise<AskResponse> {
     const q = question.trim();
     const qLower = q.toLowerCase();
+
+    // Prompt-injection / secret-exfiltration guardrail (pre-LLM)
+    if (isPromptInjection(q)) {
+      return {
+        answer: `I can only answer factual questions about ${match.title} from the stored ball-by-ball match data.`,
+        grounded: true,
+        refused: true,
+        source: 'grounded-engine',
+        factsUsed: ['security:prompt_injection_blocked'],
+        seq: scorecard.seq,
+      };
+    }
 
     // Refuse out-of-scope / unanswerable questions clearly
     const outOfScopePatterns = [
@@ -385,7 +429,7 @@ export class AiService {
             seq: scorecard.seq,
           };
         }
-        if (verifyNumbersGrounded(cleaned, allowedNumbers)) {
+        if (isSafeLlmOutput(cleaned) && verifyNumbersGrounded(cleaned, allowedNumbers)) {
           return {
             answer: cleaned,
             grounded: true,
@@ -461,6 +505,7 @@ export class AiService {
             typeof parsed.headline === 'string' &&
             Array.isArray(parsed.highlights) &&
             parsed.highlights.length === 3 &&
+            isSafeLlmOutput([parsed.headline, ...parsed.highlights].join(' ')) &&
             verifyNumbersGrounded([parsed.headline, ...parsed.highlights].join(' '), allowedNumbers)
           ) {
             return {
